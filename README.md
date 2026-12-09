@@ -4,15 +4,18 @@ A desktop workspace for developers who run several AI coding sessions at once.
 
 AgentCastle keeps your projects in one window: each session runs in its own tab, and the app tells you when a session has finished or is waiting for your approval, so you do not have to keep switching between terminals.
 
-> **Status:** early development. There is no usable release yet.
+> **Status:** v0.1.0 is released. Early version, feedback is welcome.
 
-## Planned for v0.1
+## Install
 
-- Project tabs with one terminal session per tab
-- Session status at a glance: working, waiting for approval, your turn, error, idle
-- Desktop notifications, with approve / deny right from the notification
-- A list of sessions waiting for you, longest wait first
-- Project context loaded automatically when a session starts
+Get AgentCastle from the [Microsoft Store](https://apps.microsoft.com/detail/9PP9GXFBCDKW).
+
+## Features
+
+- Embedded terminal tabs for Claude Code, with per-project working folders
+- Approve / Deny permission requests from the app via Claude Code hooks (owner-only named pipe)
+- Hooks page: see what each hook does and switch it on or off
+- Project list read from your notes; English and Turkish interface
 
 ## Requirements
 
