@@ -1,0 +1,70 @@
+#!/bin/sh
+
+remote_name="$1"
+remote_url="$2"
+
+case "$remote_url" in
+  */agentCastle|*/agentCastle.git|*/agentCastle/) ;;
+  *) exit 0 ;;
+esac
+
+zero="0000000000000000000000000000000000000000"
+failed=0
+
+fail() {
+  echo "pre-push: REJECTED ($remote_name): $1" >&2
+  failed=1
+}
+
+check_subjects() {
+  range="$1"
+  git log --format='%H %s' $range | while read -r sha subject; do
+    case "$subject" in
+      "Release v"[0-9]*|"Hotfix: "*|"Initial commit") ;;
+      *) echo "$sha $subject" ;;
+    esac
+  done
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$local_sha" = "$zero" ]; then
+    fail "deleting $remote_ref on the public remote is not allowed"
+    continue
+  fi
+
+  case "$remote_ref" in
+    refs/heads/prod)
+      if [ "$remote_sha" = "$zero" ]; then
+        range="$local_sha"
+      else
+        range="$remote_sha..$local_sha"
+      fi
+      if [ -n "$(git rev-list --merges $range)" ]; then
+        fail "prod contains merge commits; only release and hotfix commits may be published"
+      fi
+      bad="$(check_subjects "$range")"
+      if [ -n "$bad" ]; then
+        fail "prod contains commits that are not release or hotfix commits:"
+        echo "$bad" >&2
+      fi
+      ;;
+    refs/tags/v*-*)
+      fail "pre-release tag $remote_ref stays private"
+      ;;
+    refs/tags/v[0-9]*.[0-9]*.[0-9]*)
+      target="$(git rev-parse "$local_sha^{commit}" 2>/dev/null)"
+      if [ -z "$target" ] || ! git merge-base --is-ancestor "$target" refs/heads/prod; then
+        fail "tag $remote_ref does not point to a prod commit"
+      fi
+      ;;
+    *)
+      fail "only prod and vX.Y.Z tags may be pushed to the public remote (got $remote_ref)"
+      ;;
+  esac
+done
+
+if [ "$failed" -ne 0 ]; then
+  echo "pre-push: nothing was pushed." >&2
+  exit 1
+fi
+exit 0

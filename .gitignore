@@ -1,0 +1,17 @@
+node_modules/
+dist/
+target/
+src-tauri/target/
+src-tauri/gen/
+*.log
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.pfx
+*.p12
+*.pem
+*.msix
+*.appx
