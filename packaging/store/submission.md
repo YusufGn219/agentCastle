@@ -94,3 +94,12 @@ Store logos come from the package (`Assets\StoreLogo.png`). Optional: a 1:1 Stor
 - [x] The package is installed and a real Claude Code session is tried inside the packaged app (2026-12-08: session, reply and hook events worked).
 - [x] Screenshots made per the rules above.
 - [ ] Upload the `.msix` (Partner Center signs it; no own certificate is needed).
+
+## Update 0.1.1 (2026-12-10)
+Reason: in the Store build of 0.1.0 the hook helper could not be started (Windows denied access to `agentcastle-hook.exe` inside `WindowsApps`), so approve/deny, notifications and tab status did not work. 0.1.1 copies the packaged helper into `%APPDATA%\agentcastle` and runs it from there; the hook pipe server also retries when creating the next pipe instance fails.
+- Package: `src-tauri\target\msix\AgentCastle_0.1.1.0_x64.msix`, built from `preprod` at `3da46f6` (tag `v0.1.1-rc.1`), SHA-256 `885955AFD122BA778251913C3DC3CFF1194D505494C2AAE2778A62B0DC2E9CC0`. The 0.1.0 package that went to the Store is kept beside it as `AgentCastle_0.1.0.0_x64.store-upload.msix`.
+- Partner Center: product page → "Start update" → Packages: upload the new `.msix`, keep the listings and other sections, then submit. Manual release ("Publish now") stays as in the first submission.
+- "What's new in this version" (English): "Fixes the Microsoft Store build: hooks (approve/deny, notifications, tab status) now work when the app is installed from the Store. The hook server also recovers after a pipe error."
+- "Bu sürümdeki yenilikler" (Türkçe): "Microsoft Store sürümünde hook'lar (onayla/reddet, bildirimler, sekme durumu) çalışmıyordu; düzeltildi. Hook sunucusu boru hatasından sonra kendini toparlıyor."
+- Not verified before submitting: the fix was covered by unit tests only. A sideloaded install runs from a normal folder, not from `WindowsApps`, so it cannot reproduce the original failure. Verify after the Store install: open a session, trigger a permission request, press Approve.
+- `prod` and the public repository stay at 0.1.0 until the Store accepts 0.1.1; then `scripts\release.ps1 -Version v0.1.1` and the usual push.

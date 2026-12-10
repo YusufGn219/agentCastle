@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::oneshot;
 use tauri::{AppHandle, Emitter};
 
@@ -224,6 +224,18 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+fn is_packaged(path: &Path) -> bool {
+    path.components().any(|c| c.as_os_str().eq_ignore_ascii_case("WindowsApps"))
+}
+
+fn copy_hook(hook: &Path, dir: &Path) -> std::io::Result<PathBuf> {
+    let copy = dir.join(HOOK_EXE);
+    match std::fs::create_dir_all(dir).and_then(|_| std::fs::copy(hook, &copy)) {
+        Err(e) if !copy.is_file() => Err(e),
+        _ => Ok(copy),
+    }
+}
+
 pub fn prepare(dir: Option<PathBuf>, exe: Option<PathBuf>) -> HookSetup {
     let hook = exe
         .as_deref()
@@ -244,6 +256,15 @@ pub fn prepare(dir: Option<PathBuf>, exe: Option<PathBuf>) -> HookSetup {
         setup.error = Some("APPDATA is not set".to_string());
         return setup;
     };
+    if is_packaged(&setup.hook) {
+        match copy_hook(&setup.hook, &dir) {
+            Ok(copy) => setup.hook = copy,
+            Err(e) => {
+                setup.error = Some(format!("{}: {}", dir.join(HOOK_EXE).display(), e));
+                return setup;
+            }
+        }
+    }
     let file = dir.join("hooks.json");
     let defaults = crate::settings::HookSettings::default().active();
     match std::fs::create_dir_all(&dir).and_then(|_| write_settings(&file, &setup.hook, &defaults)) {
@@ -258,6 +279,27 @@ pub fn write_settings(file: &Path, hook: &Path, events: &[&str]) -> std::io::Res
     let tmp = file.with_extension("json.tmp");
     std::fs::write(&tmp, body)?;
     std::fs::rename(&tmp, file)
+}
+
+const PIPE_ATTEMPTS: u32 = 25;
+const PIPE_PAUSE: Duration = Duration::from_millis(200);
+
+async fn create_with_retry<T>(
+    attempts: u32,
+    pause: Duration,
+    mut create: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let mut tries = 1;
+    loop {
+        match create() {
+            Ok(value) => return Ok(value),
+            Err(e) if tries >= attempts => return Err(e),
+            Err(_) => {
+                tries += 1;
+                tokio::time::sleep(pause).await;
+            }
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -298,7 +340,7 @@ pub fn serve(
         };
         loop {
             let connected = server.connect().await;
-            let next = match create(false) {
+            let next = match create_with_retry(PIPE_ATTEMPTS, PIPE_PAUSE, || create(false)).await {
                 Ok(s) => s,
                 Err(e) => {
                     report(format!("pipe: {e}"));
@@ -528,6 +570,42 @@ mod tests {
         let setup = prepare(Some(dir.clone()), Some(dir.join("nope").join("app.exe")));
         assert!(!setup.hook_found);
         assert!(setup.settings_file.is_none());
+    }
+
+    #[test]
+    fn create_with_retry_keeps_trying_until_it_works() {
+        let mut calls = 0;
+        let result = tauri::async_runtime::block_on(create_with_retry(5, Duration::from_millis(1), || {
+            calls += 1;
+            if calls < 3 { Err(std::io::Error::other("busy")) } else { Ok(calls) }
+        }));
+        assert_eq!(result.unwrap(), 3);
+    }
+
+    #[test]
+    fn create_with_retry_gives_up_after_the_attempts() {
+        let mut calls = 0;
+        let result: std::io::Result<u32> = tauri::async_runtime::block_on(create_with_retry(3, Duration::from_millis(1), || {
+            calls += 1;
+            Err(std::io::Error::other("busy"))
+        }));
+        assert!(result.is_err());
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn prepare_copies_a_packaged_hook_into_the_data_dir() {
+        let dir = std::env::temp_dir().join(format!("agentcastle-packaged-{}", std::process::id()));
+        let package = dir.join("WindowsApps").join("pkg");
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(package.join(HOOK_EXE), b"hook").unwrap();
+        let setup = prepare(Some(dir.join("conf")), Some(package.join("app.exe")));
+        let copy = dir.join("conf").join(HOOK_EXE);
+        assert_eq!(setup.hook, copy);
+        assert_eq!(std::fs::read(&copy).unwrap(), b"hook");
+        let written: Value = serde_json::from_str(&std::fs::read_to_string(setup.settings_file.unwrap()).unwrap()).unwrap();
+        assert_eq!(written, settings_json(&copy, &crate::settings::HookSettings::default().active()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

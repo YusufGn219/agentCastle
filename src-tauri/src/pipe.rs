@@ -40,7 +40,7 @@ pub fn owner_only_attributes() -> Result<usize, String> {
         let read = GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr() as *mut c_void), len, &mut len);
         let _ = CloseHandle(token);
         read.map_err(|e| e.to_string())?;
-        let user = &*(buf.as_ptr() as *const TOKEN_USER);
+        let user = std::ptr::read_unaligned(buf.as_ptr() as *const TOKEN_USER);
 
         let mut sid_text = PWSTR::null();
         ConvertSidToStringSidW(user.User.Sid, &mut sid_text).map_err(|e| e.to_string())?;
