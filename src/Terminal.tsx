@@ -7,7 +7,7 @@ import type { ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { screens } from "./screens";
-import { t } from "./strings";
+import { language, t } from "./strings";
 import type { TabStatus } from "./types";
 
 interface OutputEvent {
@@ -69,6 +69,8 @@ const SUBMIT_DELAY_MS = 30;
 interface Props {
   tabId: string;
   project: string | null;
+  resume?: string;
+  chat?: number;
   active: boolean;
   exitText: string;
   fontSize: number;
@@ -88,6 +90,8 @@ type StartFailure = { notFound: true } | { notFound: false; detail: string };
 export function Terminal({
   tabId,
   project,
+  resume,
+  chat,
   active,
   exitText,
   fontSize,
@@ -195,6 +199,22 @@ export function Terminal({
       wheelSum = 0;
     };
     el.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    const onContext = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (term.hasSelection()) {
+        navigator.clipboard.writeText(term.getSelection()).catch(() => {});
+        term.clearSelection();
+      } else {
+        invoke<string>("clipboard_text")
+          .then((text) => {
+            if (text && !disposed) term.paste(text);
+          })
+          .catch(() => {});
+      }
+      term.focus();
+    };
+    el.addEventListener("contextmenu", onContext, { capture: true });
 
     const input = term.onData((data) => {
       onInputRef.current();
@@ -240,6 +260,9 @@ export function Terminal({
           rows: term.rows,
           tab: tabId,
           project,
+          resume: resume ?? null,
+          chat: chat ?? null,
+          language: language(),
         });
         if (disposed) {
           invoke("pty_close", { id: spawned }).catch(() => {});
@@ -261,6 +284,7 @@ export function Terminal({
       observer.disconnect();
       window.clearTimeout(resizeTimer);
       el.removeEventListener("wheel", onWheel, { capture: true });
+      el.removeEventListener("contextmenu", onContext, { capture: true });
       input.dispose();
       unlisten.forEach((u) => u());
       const id = idRef.current;

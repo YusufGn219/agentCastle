@@ -1,6 +1,6 @@
 # AgentCastle Privacy Policy
 
-*Last updated: 2026-12-08*
+*Last updated: 2026-12-13*
 
 AgentCastle is a desktop app for Windows that runs the Claude Code command-line tool (CLI) in tabs. This policy explains what data AgentCastle handles.
 
@@ -12,15 +12,20 @@ AgentCastle is a desktop app for Windows that runs the Claude Code command-line 
 
 ## What AgentCastle stores on your computer
 
-AgentCastle keeps these files in `%APPDATA%\agentcastle\` on your own computer:
+AgentCastle keeps its files in two folders on your own computer.
 
-- `settings.json`: your settings (folder paths, language, notification, terminal and hook choices).
-- `hooks.json`: the hook configuration AgentCastle passes to the Claude Code CLI when it starts a session.
-- `sessions.jsonl`: a local list of session starts (session id, project name, tab, how the session started, time). It is used only to show and resume your own sessions.
+In `%USERPROFILE%\AgentCastle\` (the home folder): your notes and project cards, the hooks, agents and skills you add, items you removed, and the code folders of new projects unless you choose another place.
 
-AgentCastle reads files you point it to, such as the project list (`memory.md`) in the notes folder you choose in Settings, and a project's status card. These files are only read on your computer.
+In `%APPDATA%\agentcastle\`:
 
-You can delete these files at any time. Uninstalling AgentCastle removes the app; you can delete the `%APPDATA%\agentcastle\` folder to remove its settings too.
+- `history\`: your session history, shown on the History page. It contains the **full text** of the messages you send and of Claude's replies, the commands that were run, the files that were changed, and the approvals and hook blocks. It is not deleted automatically.
+- `chats.jsonl` and `sessions.jsonl`: a list of your conversations and session starts (session id, project name, chat number, time), used to show and resume your own sessions.
+- `settings.json`, `hooks.json`, `session-memory.md`, `plugin\`: your settings and what AgentCastle passes to the Claude Code CLI when it starts a session.
+- `session-settings\`: a copy of your Claude Code settings without hooks and plugins, one per open tab. It can include environment variables you defined there. It is removed the next time AgentCastle starts.
+
+AgentCastle also reads your Claude Code settings files, the permission rules of the project you open, and checks which of your conversations Claude Code still keeps so it can offer to resume them. It changes your Claude Code settings file only when you switch one of your own hooks off or on at the Hooks page; before each change it saves a copy of that file in `%APPDATA%\agentcastle\claude-settings-backups\`, and these copies are kept until you delete them.
+
+You can delete these files at any time. Uninstalling AgentCastle removes the app; delete the two folders above to remove your notes, history and settings too.
 
 ## Claude Code and Anthropic
 
@@ -50,7 +55,7 @@ Questions or problems: open an issue at https://github.com/YusufGn219/agentCastl
 
 # AgentCastle Gizlilik Politikası (Türkçe)
 
-*Son güncelleme: 2026-12-08*
+*Son güncelleme: 2026-12-13*
 
 AgentCastle, Claude Code komut satırı aracını (CLI) sekmelerde çalıştıran bir Windows masaüstü uygulamasıdır.
 
@@ -58,7 +63,13 @@ AgentCastle, Claude Code komut satırı aracını (CLI) sekmelerde çalıştıra
 - Hesap, analiz, telemetri ve reklam yoktur.
 - AgentCastle kendisi hiçbir ağ bağlantısı kurmaz; sakladığı her şey bilgisayarınızda kalır.
 
-**Bilgisayarınızda saklananlar** (`%APPDATA%\agentcastle\`): `settings.json` (ayarlarınız), `hooks.json` (Claude Code'a verilen hook ayarı), `sessions.jsonl` (oturum başlangıçlarının yerel listesi). Ayarlarda seçtiğiniz not klasöründeki proje listesi ve durum kartları yalnız bilgisayarınızda okunur. Bu dosyaları istediğiniz zaman silebilirsiniz.
+**Bilgisayarınızda saklananlar:**
+
+- `%USERPROFILE%\AgentCastle\`: notlarınız ve proje kartları, eklediğiniz hook, ajan ve skill'ler, kaldırdıklarınız, yeni projelerin kod klasörleri (başka yer seçmediyseniz).
+- `%APPDATA%\agentcastle\history\`: Geçmiş sayfasında gördüğünüz oturum geçmişi. Gönderdiğiniz mesajların ve Claude'un cevaplarının **tam metni**, çalıştırılan komutlar, değiştirilen dosyalar, onaylar ve hook engelleri. Kendiliğinden silinmez.
+- `%APPDATA%\agentcastle\` içindeki diğer dosyalar: sohbet ve oturum listesi, ayarlarınız, Claude Code'a verilen ayarlar. `session-settings\` içinde, açık her sekme için Claude Code ayarlarınızın hook ve eklenti dışındaki kopyası durur (orada tanımladığınız ortam değişkenleri dahil); uygulama bir sonraki açılışta siler.
+
+AgentCastle ayrıca Claude Code ayar dosyalarınızı, açtığınız projenin izin kurallarını ve hangi konuşmaların hâlâ durduğunu yalnız bilgisayarınızda okur. Claude Code ayar dosyanızı yalnız Hook'lar sayfasında kendi hook'larınızdan birini kapatıp açtığınızda değiştirir; her değişiklikten önce dosyanın kopyasını `%APPDATA%\agentcastle\claude-settings-backups\` klasörüne alır, bu kopyalar siz silene kadar durur. Bu dosyaları istediğiniz zaman silebilirsiniz; uygulamayı kaldırmak iki klasörü silmez.
 
 **Claude Code ve Anthropic:** AgentCastle, sizin kurup giriş yaptığınız resmî Claude Code CLI'ı başlatır; Claude kimlik bilgilerinizi istemez, okumaz, saklamaz. Oturuma yazdıklarınızı ve Claude Code'un okuduğu dosyaları Claude Code CLI, Anthropic ile kendi sözleşmeniz kapsamında Anthropic'e gönderir; AgentCastle bu bağlantının parçası değildir. AgentCastle bağımsız bir projedir; Anthropic ile bağlantısı yoktur.
 

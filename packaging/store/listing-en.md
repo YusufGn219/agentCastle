@@ -1,6 +1,6 @@
 # Microsoft Store listing: English (en-us)
 
-*Draft, 2026-12-08. Paste each field into Partner Center → Store listings → English (United States). Character limits in brackets.*
+*Draft, 2026-12-13 (version 0.1.2). Paste each field into Partner Center → Store listings → English (United States). Character limits in brackets.*
 
 ## Product name
 AgentCastle
@@ -18,18 +18,23 @@ Features
 - Status at a glance on every tab, shown with color and shape
 - Windows notifications for approvals, finished replies and errors, with approve / deny buttons
 - "Waiting for you" list, longest wait first
-- Project list from a Markdown table in your notes folder; a session can start with the project's status card as context
-- Hooks page: see what each Claude Code hook event does and turn events on or off
-- Terminal that keeps tables intact when you resize the window, with zoom (Ctrl + mouse wheel) and a full color palette
-- Choose where sessions start: your notes folder, the project's code folder or any folder
+- Projects with their own notes: each session starts with the project's status card, and a project's status follows your work
+- History page: your chats, commands, file changes and approvals, with filters
+- Right-click a project to open a session, continue the last one or open its code folder
+- Protection that asks you before Claude changes hooks, agents, skills or the archive
+- Hooks page: see the built-in hooks, add your own or let Claude draft one
+- Add your own agents and skills, or let Claude draft them
+- Terminal that keeps tables intact when you resize the window, with zoom (Ctrl + mouse wheel), right-click copy and paste and a full color palette
 - English and Turkish interface
+
+New in this version: sessions run only AgentCastle's hooks and the ones you add. Hooks and plugins from your Claude Code settings or from a repository are not loaded.
 
 Requirements
 - Windows 10 (version 2004) or later, Windows 11 recommended
 - Claude Code CLI installed and signed in with your own Claude account. AgentCastle runs the official CLI and never asks for your Claude credentials.
 
 Privacy
-AgentCastle collects no data and makes no network connections of its own. What you send to Claude goes through the Claude Code CLI under your own agreement with Anthropic.
+AgentCastle collects no data and makes no network connections of its own. Your notes and session history stay on your computer. What you send to Claude goes through the Claude Code CLI under your own agreement with Anthropic.
 
 Open source
 AgentCastle is free and open source under the GNU GPL v3.0. Source code: https://github.com/YusufGn219/agentCastle
@@ -37,17 +42,23 @@ AgentCastle is free and open source under the GNU GPL v3.0. Source code: https:/
 AgentCastle is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
 
 ## What's new in this version [max 1500]
-First release.
+- History page with your chats, commands, file changes and approvals
+- Projects now have their own notes and status, and a right-click menu
+- Add your own hooks, agents and skills, or let Claude draft them
+- Hook protection also covers agents, skills and the archive
+- Sessions run only AgentCastle's hooks and the ones you add
+- Right-click copy and paste in the terminal
+Projects from a notes folder used by 0.1.1 are not imported; create them again in the app.
 
 ## Product features [up to 20, max 200 each]
 1. One tab per project, each running the Claude Code CLI
 2. Session status on every tab: running, needs approval, your turn, error, idle
 3. Windows notifications with approve and deny buttons
 4. "Waiting for you" list, longest wait first
-5. Project list and status card from your Markdown notes
-6. Turn individual Claude Code hook events on or off
+5. Projects with their own notes and status card
+6. Add your own hooks, agents and skills, or let Claude draft them
 7. Terminal that keeps tables intact on resize, with zoom and full colors
-8. Choose the folder sessions start in
+8. History of chats, commands, file changes and approvals
 9. English and Turkish interface
 10. No sign-up of its own, no telemetry, no network connections of its own
 

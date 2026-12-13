@@ -2,16 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { onLanguage, setLanguage, t } from "./strings";
+import { language, onLanguage, setLanguage, t } from "./strings";
 import { ProjectList } from "./ProjectList";
 import { SettingsPage } from "./SettingsPage";
 import { SessionPicker } from "./SessionPicker";
 import { Terminal } from "./Terminal";
 import type { Zoom } from "./Terminal";
 import { EventsPage } from "./EventsPage";
+import { KitsPage } from "./KitsPage";
+import { HistoryPage } from "./HistoryPage";
 import { WaitingList, isWaiting } from "./WaitingList";
 import { screens } from "./screens";
-import { FONT_SIZE_DEFAULT, clampFontSize, defaultTerminal, statusOrder } from "./types";
+import { FONT_SIZE_DEFAULT, clampFontSize, chatName, defaultTerminal, statusOrder, today } from "./types";
 import markUrl from "./assets/agentcastle-mark.svg?no-inline";
 import type {
   HookEvent,
@@ -27,11 +29,14 @@ const ZOOM_SAVE_DELAY_MS = 500;
 
 const BRAND_SPLIT = 5;
 
-type View = "workspace" | "settings" | "events";
+type View = "workspace" | "settings" | "events" | "kits" | "history";
 
 interface Tab {
   id: string;
   project: string | null;
+  resume?: string;
+  session?: string;
+  chat?: number;
   exited: boolean;
   status: TabStatus;
   since: number;
@@ -163,14 +168,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unlisten = listen<HookEvent>("hook-event", (e) => setEvents((xs) => [e.payload, ...xs].slice(0, 300)));
+    const unlisten = listen<HookEvent>("hook-event", (e) => {
+      setEvents((xs) => [e.payload, ...xs].slice(0, 300));
+      const { tab, session, chat } = e.payload;
+      if (!session) return;
+      setTabs((ts) =>
+        ts.map((x) =>
+          x.id === tab && (x.session !== session || (chat !== null && x.chat !== chat))
+            ? { ...x, session, chat: chat ?? x.chat }
+            : x,
+        ),
+      );
+    });
     const unlistenState = listen<TabState>("tab-state", (e) => {
       const { tab, status, since } = e.payload;
       const known = tabsRef.current.find((x) => x.id === tab && !x.exited);
       setTabs((ts) => ts.map((x) => (x.id === tab && !x.exited ? { ...x, status, since } : x)));
       if (!known) return;
-      if (status === "yourTurn") notice(tab, known.project, "yourTurn");
-      else if (status === "error") notice(tab, known.project, "error");
+      const shown = known.project && chatName(known.project, known.chat, t.noProject);
+      if (status === "yourTurn") notice(tab, shown, "yourTurn");
+      else if (status === "error") notice(tab, shown, "error");
       else cancelNotice(tab);
     });
     const unlistenAsk = listen<PermissionAsk>("permission-ask", (e) => {
@@ -212,21 +229,59 @@ export default function App() {
   }, []);
 
   const loadProjects = useCallback(() => {
-    invoke<ProjectListData>("list_projects")
+    invoke<ProjectListData>("list_projects", { today: today(), language: language() })
       .then(setProjects)
       .catch((e) => setProjects({ kind: "error", message: String(e) }));
   }, []);
 
   useEffect(loadProjects, [loadProjects]);
 
-  const openSession = (project: string | null) => {
-    tabCounter += 1;
-    const id = `t${Date.now().toString(36)}${tabCounter}`;
-    setTabs((ts) => [...ts, { id, project, exited: false, status: "idle", since: Date.now() }]);
-    setActiveTab(id);
+  useEffect(() => {
+    const unlisten = listen<HookEvent>("hook-event", (e) => {
+      const { name, project } = e.payload;
+      if (name === "UserPromptSubmit" && project) {
+        invoke<ProjectListData>("touch_project", { name: project, today: today(), language: language() })
+          .then(setProjects)
+          .catch(loadProjects);
+      }
+      if (name === "PostToolUse" || name === "Stop") loadProjects();
+    });
+    window.addEventListener("focus", loadProjects);
+    return () => {
+      unlisten.then((u) => u());
+      window.removeEventListener("focus", loadProjects);
+    };
+  }, [loadProjects]);
+
+  const opening = useRef(new Set<string>());
+
+  const openSession = (project: string | null, resume?: string) => {
     setPicking(false);
     setView("workspace");
     if (project) setSelected(project);
+    const same = resume ? tabsRef.current.find((x) => x.session === resume && !x.exited) : undefined;
+    if (same) {
+      setActiveTab(same.id);
+      return;
+    }
+    if (resume) {
+      if (opening.current.has(resume)) return;
+      opening.current.add(resume);
+    }
+    tabCounter += 1;
+    const id = `t${Date.now().toString(36)}${tabCounter}`;
+    invoke<{ own: number | null; used: number[] }>("chat_numbers", { project, session: resume ?? null })
+      .catch(() => ({ own: null, used: [] as number[] }))
+      .then(({ own, used }) => {
+        setTabs((ts) => {
+          const taken = new Set([...used, ...ts.filter((x) => x.project === project).map((x) => x.chat)]);
+          let chat = own ?? 1;
+          if (own === null) while (taken.has(chat)) chat += 1;
+          return [...ts, { id, project, resume, session: resume, chat, exited: false, status: "idle", since: Date.now() }];
+        });
+        setActiveTab(id);
+        if (resume) opening.current.delete(resume);
+      });
   };
 
   const closeTab = (id: string) => {
@@ -250,7 +305,7 @@ export default function App() {
         x.id === id ? { ...x, exited: true, status: code === 0 ? "idle" : "error", since: Date.now() } : x,
       ),
     );
-    if (tab && code !== 0) notice(id, tab.project, "error");
+    if (tab && code !== 0) notice(id, tab.project && chatName(tab.project, tab.chat, t.noProject), "error");
     else cancelNotice(id);
   };
 
@@ -262,7 +317,7 @@ export default function App() {
 
   const waiting = tabs
     .filter((x) => !x.exited && isWaiting(x.status))
-    .map((x) => ({ id: x.id, name: x.project ?? t.noProject, status: x.status, since: x.since }));
+    .map((x) => ({ id: x.id, name: chatName(x.project, x.chat, t.noProject), status: x.status, since: x.since }));
 
   const sessions: Record<string, TabStatus> = {};
   for (const tab of tabs) {
@@ -345,7 +400,11 @@ export default function App() {
             selected={selected}
             sessions={sessions}
             onSelect={selectProject}
-            onOpenSettings={() => setView("settings")}
+            onOpen={openSession}
+            onCreated={(data, name) => {
+              setProjects(data);
+              selectProject(name);
+            }}
           />
         </section>
         <section className="side-section">
@@ -365,9 +424,19 @@ export default function App() {
           <SidebarLink label={t.memory} soon />
           <SidebarLink label={t.alerts} soon />
           <SidebarLink
+            label={t.kits}
+            active={view === "kits"}
+            onClick={() => setView(view === "kits" ? "workspace" : "kits")}
+          />
+          <SidebarLink
             label={t.hookEvents}
             active={view === "events"}
             onClick={() => setView(view === "events" ? "workspace" : "events")}
+          />
+          <SidebarLink
+            label={t.history}
+            active={view === "history"}
+            onClick={() => setView(view === "history" ? "workspace" : "history")}
           />
           <SidebarLink
             label={t.settings}
@@ -400,7 +469,7 @@ export default function App() {
               }}
             >
               <span className={`status-dot ${tab.status}`} title={t.status[tab.status]} />
-              <span>{tab.project ?? t.noProject}</span>
+              <span>{chatName(tab.project, tab.chat, t.noProject)}</span>
               <button
                 className="tab-close"
                 title={t.closeSession}
@@ -425,12 +494,16 @@ export default function App() {
             }}
           />
         )}
+        {view === "kits" && <KitsPage />}
         {view === "events" && (
-          <EventsPage
-            events={events}
-            tabName={(id) => {
-              const tab = tabs.find((x) => x.id === id);
-              return tab ? (tab.project ?? t.noProject) : id;
+          <EventsPage events={events} />
+        )}
+        {view === "history" && (
+          <HistoryPage
+            onOpen={(row) => {
+              const tab = tabs.find((x) => x.session === row.session && !x.exited);
+              if (tab) focusTab(tab);
+              else if (row.resumable) openSession(row.project, row.session);
             }}
           />
         )}
@@ -465,6 +538,8 @@ export default function App() {
               <Terminal
                 tabId={tab.id}
                 project={tab.project}
+                resume={tab.resume}
+                chat={tab.chat}
                 active={visible}
                 exitText={t.sessionEnded}
                 fontSize={terminalPrefs.fontSize}

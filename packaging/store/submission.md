@@ -103,3 +103,13 @@ Reason: in the Store build of 0.1.0 the hook helper could not be started (Window
 - "Bu sürümdeki yenilikler" (Türkçe): "Microsoft Store sürümünde hook'lar (onayla/reddet, bildirimler, sekme durumu) çalışmıyordu; düzeltildi. Hook sunucusu boru hatasından sonra kendini toparlıyor."
 - Not verified before submitting: the fix was covered by unit tests only. A sideloaded install runs from a normal folder, not from `WindowsApps`, so it cannot reproduce the original failure. Verify after the Store install: open a session, trigger a permission request, press Approve.
 - `prod` and the public repository stay at 0.1.0 until the Store accepts 0.1.1; then `scripts\release.ps1 -Version v0.1.1` and the usual push.
+
+## Update 0.1.2 (2026-12-13)
+Reason: new features since 0.1.1 (history page, app-owned projects, own hooks, agents and skills) and stricter hooks: sessions run only AgentCastle's hooks and the ones the user adds, and the protection covers short folder names.
+- Order: the privacy text changed in this version, so `prod` is released and pushed to the public repository before the package is submitted.
+- Package: `packaging\msix\build-msix.ps1` from `preprod` → `src-tauri\target\msix\AgentCastle_0.1.2.0_x64.msix`.
+- Partner Center: product page → "Start update" → Packages: upload the new `.msix`; Store listings: paste the changed fields from `listing-en.md` and `listing-tr.md` (description, what's new, product features) and replace the screenshots; then submit.
+- "What's new in this version": see the listing files.
+- Certification notes: replace the sentence in brackets "(a notes folder with a project list is optional)" with "(projects are optional; \"+ New project\" creates one)". The package now ships two helper programs, `agentcastle-hook.exe` and `agentcastle-extra.exe`; name both in the `runFullTrust` justification.
+- Visibility: after certification and a check of the installed app, Pricing and availability → Visibility → "Make this product available and discoverable in the Store".
+- Checked before submitting (2026-12-13): 155 unit tests; a sideloaded 0.1.2 package registers. Not verified: the Store-signed install, the new hooks inside the packaged app, "Approve" from the notification.

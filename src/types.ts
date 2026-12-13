@@ -7,6 +7,7 @@ export interface Project {
   status: ProjectStatus;
   lastSession: string | null;
   codeDir: string | null;
+  codeMissing: boolean;
   card: string | null;
 }
 
@@ -57,32 +58,64 @@ export function clampFontSize(n: number): number {
 
 export interface HookSettings {
   enabled: boolean;
+  guard: boolean;
   events: Record<string, boolean>;
 }
 
-export const defaultHooks: HookSettings = { enabled: true, events: {} };
+export const defaultHooks: HookSettings = { enabled: true, guard: true, events: {} };
 
 export interface HookCatalogEntry {
   name: string;
   defaultOn: boolean;
   locked: boolean;
+  required: boolean;
+}
+
+export interface ExtraHook {
+  file: string;
+  id: string;
+  event: string;
+  action: string;
+  matcher: string;
+  text: string;
+  contains: string;
+  script: string;
+  category: string;
+  description: string;
+  enabled: boolean;
+  error: string | null;
+}
+
+export interface ExtraDraft {
+  id: string;
+  event: string;
+  matcher: string;
+  description: string;
+  action: string;
+  text: string;
+  contains: string;
+  script: string;
+  category: string;
+}
+
+export interface Imported {
+  report: { added: number; replaced: number; skipped: number; conflicts: string[] };
+  hooks: ExtraHook[];
+}
+
+export interface ExtraTest {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  ms: number;
+  timedOut: boolean;
 }
 
 export function hookOn(hooks: HookSettings, entry: HookCatalogEntry): boolean {
   if (entry.locked) return false;
+  if (entry.required) return true;
   return hooks.events[entry.name] ?? entry.defaultOn;
 }
-
-export type SessionDirMode = "vault" | "project" | "custom";
-
-export const sessionDirModes: SessionDirMode[] = ["vault", "project", "custom"];
-
-export interface SessionSettings {
-  mode: SessionDirMode;
-  custom: string | null;
-}
-
-export const defaultSession: SessionSettings = { mode: "vault", custom: null };
 
 export interface Settings {
   claudePath: string | null;
@@ -92,7 +125,6 @@ export interface Settings {
   notifications: NotificationSettings;
   terminal: TerminalSettings;
   hooks: HookSettings;
-  session: SessionSettings;
 }
 
 export interface ClaudeInfo {
@@ -104,14 +136,13 @@ export interface ClaudeInfo {
 export interface SettingsView {
   settings: Settings;
   claude: ClaudeInfo;
-  vaultOk: boolean;
+  home: string;
   rootOk: boolean;
   file: string;
 }
 
 export type ProjectList =
   | { kind: "ok"; projects: Project[] }
-  | { kind: "needsVault" }
   | { kind: "error"; message: string };
 
 export interface HookEvent {
@@ -120,6 +151,7 @@ export interface HookEvent {
   name: string;
   session: string | null;
   detail: string | null;
+  chat: number | null;
   at: number;
 }
 
@@ -127,6 +159,7 @@ export interface HookSetup {
   pipe: string;
   hook: string;
   hookFound: boolean;
+  extraFound: boolean;
   settingsFile: string | null;
   error: string | null;
 }
@@ -147,4 +180,42 @@ export interface PermissionAsk {
   tool: string | null;
   summary: string | null;
   reason: string | null;
+}
+
+export interface ChatReply {
+  reply: string;
+  draft: ExtraDraft | null;
+  cost: number;
+}
+
+export interface PersonalHook {
+  key: string;
+  enabled: boolean;
+  event: string;
+  matcher: string;
+  command: string;
+  kind: string;
+}
+
+export interface PersonalView {
+  hooks: PersonalHook[];
+  active: boolean;
+  file: string;
+}
+
+export const today = () => new Date().toLocaleDateString("sv-SE");
+
+export function chatName(project: string | null, chat: number | null | undefined, none: string) {
+  const name = project ?? none;
+  return chat && chat >= 2 ? `${name} · ${chat}` : name;
+}
+
+export interface HistoryRow {
+  at: number;
+  session: string;
+  project: string | null;
+  kind: "message" | "reply" | "command" | "edit" | "asked" | "allowed" | "denied" | "blocked" | "hookfailed";
+  text: string;
+  chat: number | null;
+  resumable: boolean;
 }

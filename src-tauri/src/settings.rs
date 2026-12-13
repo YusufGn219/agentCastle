@@ -96,12 +96,13 @@ impl TerminalSettings {
 #[serde(rename_all = "camelCase", default)]
 pub struct HookSettings {
     pub enabled: bool,
+    pub guard: bool,
     pub events: BTreeMap<String, bool>,
 }
 
 impl Default for HookSettings {
     fn default() -> Self {
-        HookSettings { enabled: true, events: BTreeMap::new() }
+        HookSettings { enabled: true, guard: true, events: BTreeMap::new() }
     }
 }
 
@@ -110,38 +111,27 @@ impl HookSettings {
         let events = self
             .events
             .into_iter()
-            .filter(|(name, on)| crate::hooks::default_on(name).is_some_and(|d| d != *on))
+            .filter(|(name, on)| !crate::hooks::is_required(name) && crate::hooks::default_on(name).is_some_and(|d| d != *on))
             .collect();
-        HookSettings { enabled: self.enabled, events }
+        HookSettings { enabled: self.enabled, guard: self.guard, events }
     }
 
     pub fn active(&self) -> Vec<&'static str> {
+        self.active_with(crate::hooks::OPTIONAL_HOOKS)
+    }
+
+    pub fn active_with(&self, optional: bool) -> Vec<&'static str> {
         if !self.enabled {
             return Vec::new();
         }
         crate::hooks::CATALOG
             .iter()
-            .filter(|(name, on)| self.events.get(*name).copied().unwrap_or(*on))
+            .filter(|(name, on)| {
+                crate::hooks::is_required(name) || (optional && self.events.get(*name).copied().unwrap_or(*on))
+            })
             .map(|(name, _)| *name)
             .collect()
     }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SessionDirMode {
-    Project,
-    Custom,
-    #[default]
-    #[serde(other)]
-    Vault,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct SessionSettings {
-    pub mode: SessionDirMode,
-    pub custom: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,21 +144,27 @@ pub struct Settings {
     pub notifications: Notifications,
     pub terminal: TerminalSettings,
     pub hooks: HookSettings,
-    pub session: SessionSettings,
 }
 
 pub fn clean_language(language: Option<String>) -> Option<String> {
     language.filter(|l| l == "tr" || l == "en")
 }
 
-impl Settings {
-    pub fn project_map(&self) -> Option<PathBuf> {
-        self.vault_dir.as_ref().map(|v| v.join("memory.md"))
+pub const DATA_DIR_ENV: &str = "AGENTCASTLE_DATA_DIR";
+
+pub fn data_dir_from(sandbox: Option<std::ffi::OsString>, appdata: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    match sandbox.filter(|v| !v.is_empty()) {
+        Some(dir) => Some(PathBuf::from(dir)),
+        None => appdata.map(|d| PathBuf::from(d).join("agentcastle")),
     }
 }
 
+pub fn sandboxed() -> bool {
+    std::env::var_os(DATA_DIR_ENV).is_some_and(|v| !v.is_empty())
+}
+
 pub fn default_path() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("agentcastle").join("settings.json"))
+    data_dir_from(std::env::var_os(DATA_DIR_ENV), std::env::var_os("APPDATA")).map(|d| d.join("settings.json"))
 }
 
 pub fn load(path: &Path) -> io::Result<Settings> {
@@ -215,8 +211,7 @@ mod tests {
             language: Some("en".to_string()),
             notifications: Notifications { sound_on: false, delay_seconds: 60, hide_details: true, ..Default::default() },
             terminal: TerminalSettings { font_size: 18, composer: false },
-            hooks: HookSettings { enabled: false, events: BTreeMap::from([("StopFailure".to_string(), false)]) },
-            session: SessionSettings { mode: SessionDirMode::Custom, custom: Some(PathBuf::from("D:\\work\\x")) },
+            hooks: HookSettings { enabled: false, guard: true, events: BTreeMap::from([("StopFailure".to_string(), false)]) },
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path).unwrap(), settings);
@@ -235,24 +230,12 @@ mod tests {
         assert_eq!(settings.notifications, Notifications::default());
         assert_eq!(settings.terminal, TerminalSettings::default());
         assert_eq!(settings.hooks, HookSettings::default());
-        assert_eq!(settings.session, SessionSettings::default());
-        assert_eq!(settings.session.mode, SessionDirMode::Vault);
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     #[test]
-    fn session_mode_reads_known_values_and_unknown_as_vault() {
-        let s: SessionSettings = serde_json::from_str(r#"{"mode":"project"}"#).unwrap();
-        assert_eq!(s.mode, SessionDirMode::Project);
-        let s: SessionSettings = serde_json::from_str(r#"{"mode":"custom","custom":"D:\\x"}"#).unwrap();
-        assert_eq!((s.mode, s.custom), (SessionDirMode::Custom, Some(PathBuf::from("D:\\x"))));
-        let s: SessionSettings = serde_json::from_str(r#"{"mode":"somewhere"}"#).unwrap();
-        assert_eq!(s.mode, SessionDirMode::Vault);
-    }
-
-    #[test]
     fn hook_defaults_register_the_default_on_events_only() {
-        let active = HookSettings::default().active();
+        let active = HookSettings::default().active_with(true);
         let expected: Vec<&str> = crate::hooks::CATALOG.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
         assert_eq!(active, expected);
         assert!(active.contains(&"PermissionRequest") && active.contains(&"StopFailure"));
@@ -263,30 +246,67 @@ mod tests {
     }
 
     #[test]
+    fn data_dir_follows_the_sandbox_variable_and_falls_back_to_appdata() {
+        let os = |s: &str| Some(std::ffi::OsString::from(s));
+        assert_eq!(data_dir_from(os("D:\\test\\data"), os("C:\\a")), Some(PathBuf::from("D:\\test\\data")));
+        assert_eq!(data_dir_from(os(""), os("C:\\a")), Some(PathBuf::from("C:\\a").join("agentcastle")));
+        assert_eq!(data_dir_from(None, os("C:\\a")), Some(PathBuf::from("C:\\a").join("agentcastle")));
+        assert_eq!(data_dir_from(None, None), None);
+    }
+
+    #[test]
+    fn required_hooks_stay_active_whatever_the_choices() {
+        let mut h = HookSettings::default();
+        for name in crate::hooks::REQUIRED {
+            h.events.insert(name.into(), false);
+        }
+        h.events.insert("PreCompact".into(), false);
+        let active = h.active_with(true);
+        for name in crate::hooks::REQUIRED {
+            assert!(active.contains(&name), "{name}");
+        }
+        assert!(!active.contains(&"PreCompact"));
+        let cleaned = h.cleaned();
+        assert_eq!(cleaned.events, BTreeMap::from([("PreCompact".to_string(), false)]));
+    }
+
+    #[test]
     fn hook_choices_override_defaults_and_master_switch_turns_all_off() {
         let mut h = HookSettings::default();
-        h.events.insert("Stop".into(), false);
+        h.events.insert("PreCompact".into(), false);
         h.events.insert("FileChanged".into(), true);
-        let active = h.active();
-        assert!(!active.contains(&"Stop"));
+        let active = h.active_with(true);
+        assert!(!active.contains(&"PreCompact"));
         assert!(active.contains(&"FileChanged"));
         h.enabled = false;
-        assert!(h.active().is_empty());
+        assert!(h.active_with(true).is_empty());
+    }
+
+    #[test]
+    fn only_required_hooks_run_while_optional_ones_are_off() {
+        let mut h = HookSettings::default();
+        h.events.insert("FileChanged".into(), true);
+        let mut active = h.active_with(false);
+        active.sort();
+        let mut required: Vec<&str> = crate::hooks::REQUIRED.to_vec();
+        required.sort();
+        assert_eq!(active, required);
     }
 
     #[test]
     fn hook_cleaning_drops_unknown_locked_and_default_entries() {
         let h = HookSettings {
             enabled: true,
+            guard: true,
             events: BTreeMap::from([
-                ("Stop".to_string(), false),
+                ("PreCompact".to_string(), false),
                 ("Stop2".to_string(), true),
                 ("WorktreeCreate".to_string(), true),
                 ("PreToolUse".to_string(), true),
             ]),
         }
         .cleaned();
-        assert_eq!(h.events, BTreeMap::from([("Stop".to_string(), false)]));
+        assert_eq!(h.events, BTreeMap::from([("PreCompact".to_string(), false)]));
         assert!(!h.active().contains(&"WorktreeCreate"));
     }
 
@@ -345,11 +365,5 @@ mod tests {
         fs::write(&path, "{ not json").unwrap();
         assert!(load(&path).is_err());
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn project_map_is_inside_vault() {
-        let settings = Settings { vault_dir: Some(PathBuf::from("D:\\v")), ..Default::default() };
-        assert_eq!(settings.project_map(), Some(PathBuf::from("D:\\v").join("memory.md")));
     }
 }

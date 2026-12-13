@@ -103,6 +103,8 @@ mod tests {
             detail: detail.map(Into::into),
             summary: None,
             kind: kind.map(Into::into),
+            chat: None,
+            full: None,
             at: 0,
         }
     }

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
-const INHERITED_MARKERS: [&str; 12] = [
+const INHERITED_MARKERS: [&str; 13] = [
     "CLAUDECODE",
     "CLAUDE_PID",
     "CLAUDE_CODE_CHILD_SESSION",
@@ -22,6 +22,7 @@ const INHERITED_MARKERS: [&str; 12] = [
     "CLAUDE_CODE_SSE_PORT",
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
+    "NO_COLOR",
 ];
 
 const INHERITED_PREFIXES: [&str; 1] = ["VSCODE_"];
@@ -290,6 +291,7 @@ mod tests {
         assert!(is_inherited_marker("claude_code_sse_port"));
         assert!(is_inherited_marker("VSCODE_GIT_IPC_HANDLE"));
         assert!(is_inherited_marker("TERM_PROGRAM"));
+        assert!(is_inherited_marker("NO_COLOR"));
         assert!(!is_inherited_marker("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"));
         assert!(!is_inherited_marker("CLAUDE_CODE_MAX_OUTPUT_TOKENS"));
         assert!(!is_inherited_marker("ANTHROPIC_API_KEY"));

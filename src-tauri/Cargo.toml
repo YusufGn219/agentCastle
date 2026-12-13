@@ -1,6 +1,6 @@
 [package]
 name = "agentcastle"
-version = "0.1.1"
+version = "0.1.2"
 description = "A desktop workspace for running several AI coding sessions at once"
 authors = ["YusufGn219"]
 license = "GPL-3.0-only"
@@ -17,13 +17,13 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 portable-pty = "0.9.0"
 tokio = { version = "1", features = ["net", "io-util", "sync", "macros", "time"] }
 tauri-plugin-dialog = "2"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["ApplicationModel", "Data_Xml_Dom", "Foundation", "System_Profile", "UI_Notifications", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading"] }
+windows = { version = "0.62", features = ["ApplicationModel", "Data_Xml_Dom", "Foundation", "System_Profile", "UI_Notifications", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading"] }
 
 [profile.release]
 codegen-units = 1

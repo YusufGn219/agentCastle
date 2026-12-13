@@ -27,7 +27,7 @@ $config = Get-Content (Join-Path $tauri 'tauri.conf.json') -Raw | ConvertFrom-Js
 if ($config.version -notmatch '^\d+\.\d+\.\d+$') { Stop-Build "version must look like 1.2.3 (got '$($config.version)')" }
 $version = "$($config.version).0"
 
-$binaries = 'agentcastle.exe', 'agentcastle-hook.exe', 'WebView2Loader.dll'
+$binaries = 'agentcastle.exe', 'agentcastle-hook.exe', 'agentcastle-extra.exe', 'WebView2Loader.dll'
 foreach ($name in $binaries) {
     if (-not (Test-Path (Join-Path $release $name))) { Stop-Build "$name is missing in target\release; run npx tauri build first" }
 }

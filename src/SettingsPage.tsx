@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { open } from "@tauri-apps/plugin-dialog";
 import { languageNames, setLanguage, t } from "./strings";
 import {
@@ -8,16 +9,13 @@ import {
   clampFontSize,
   defaultHooks,
   defaultNotifications,
-  defaultSession,
   defaultTerminal,
   noticeDelays,
-  sessionDirModes,
   soundNames,
 } from "./types";
 import type {
   KindSetting,
   NotificationSettings,
-  SessionDirMode,
   Settings,
   SettingsView,
   SoundName,
@@ -32,7 +30,6 @@ const empty: Settings = {
   notifications: defaultNotifications,
   terminal: defaultTerminal,
   hooks: defaultHooks,
-  session: defaultSession,
 };
 
 async function pickFolder(current: string | null): Promise<string | null> {
@@ -151,19 +148,22 @@ export function SettingsPage({ onSaved }: { onSaved: (saved: SettingsView) => vo
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
 
   const apply = (v: SettingsView) => {
     setView(v);
     setDraft({
       ...v.settings,
       terminal: { ...defaultTerminal, ...v.settings.terminal },
-      session: { ...defaultSession, ...v.settings.session },
     });
     setError(null);
   };
 
   useEffect(() => {
     invoke<SettingsView>("get_settings").then(apply).catch((e) => setError(String(e)));
+    getVersion()
+      .then((v) => setAppVersion(/^\d+\.\d+\.\d+$/.test(v) ? `${v}.0` : v))
+      .catch(() => undefined);
   }, []);
 
   const save = async () => {
@@ -181,7 +181,7 @@ export function SettingsPage({ onSaved }: { onSaved: (saved: SettingsView) => vo
     }
   };
 
-  const set = (key: "claudePath" | "vaultDir" | "rootDir") => (v: string) =>
+  const set = (key: "claudePath" | "rootDir") => (v: string) =>
     setDraft((d) => ({ ...d, [key]: v || null }));
   const notify = draft.notifications;
   const setNotify = (change: Partial<NotificationSettings>) =>
@@ -191,10 +191,6 @@ export function SettingsPage({ onSaved }: { onSaved: (saved: SettingsView) => vo
   const setTerminal = (change: Partial<TerminalSettings>) =>
     setDraft((d) => ({ ...d, terminal: { ...d.terminal, ...change } }));
   const claude = view?.claude;
-  const session = draft.session;
-  const setSession = (change: Partial<Settings["session"]>) =>
-    setDraft((d) => ({ ...d, session: { ...d.session, ...change } }));
-
   return (
     <div className="page-scroll">
     <div className="page">
@@ -215,14 +211,11 @@ export function SettingsPage({ onSaved }: { onSaved: (saved: SettingsView) => vo
         onChange={set("claudePath")}
         browse={pickProgram}
       />
-      <Field
-        label={t.vaultDir}
-        hint={t.vaultDirHint}
-        value={draft.vaultDir}
-        status={view && view.settings.vaultDir ? { ok: view.vaultOk, text: view.vaultOk ? t.vaultOk : t.vaultBad } : null}
-        onChange={set("vaultDir")}
-        browse={pickFolder}
-      />
+      <div className="field">
+        <span className="field-label">{t.homeDir}</span>
+        <span className="field-hint">{view?.home}</span>
+        <span className="field-hint">{t.homeDirHint}</span>
+      </div>
       <Field
         label={t.rootDir}
         hint={t.rootDirHint}
@@ -231,34 +224,6 @@ export function SettingsPage({ onSaved }: { onSaved: (saved: SettingsView) => vo
         onChange={set("rootDir")}
         browse={pickFolder}
       />
-      <div className="field">
-        <label className="field-label" htmlFor="session-mode">
-          {t.sessionDir}
-        </label>
-        <select
-          id="session-mode"
-          className="field-input field-narrow"
-          value={session.mode}
-          onChange={(e) => setSession({ mode: e.target.value as SessionDirMode })}
-        >
-          {sessionDirModes.map((m) => (
-            <option key={m} value={m}>
-              {t.sessionDirModes[m]}
-            </option>
-          ))}
-        </select>
-        <span className="field-hint">{t.sessionDirHint}</span>
-      </div>
-      {session.mode === "custom" && (
-        <Field
-          label={t.sessionDirCustom}
-          hint={t.sessionDirCustomHint}
-          value={session.custom}
-          status={null}
-          onChange={(v) => setSession({ custom: v || null })}
-          browse={pickFolder}
-        />
-      )}
       <label className="field">
         <span className="field-label">{t.language}</span>
         <select
@@ -339,6 +304,7 @@ export function SettingsPage({ onSaved }: { onSaved: (saved: SettingsView) => vo
         {savedAt && !saving && <span className="field-ok">{t.saved}</span>}
       </div>
       {view && <p className="field-hint">{`${t.settingsFile}: ${view.file}`}</p>}
+      {appVersion && <p className="field-hint">{`${t.appVersion}: ${appVersion}`}</p>}
     </div>
     </div>
   );
